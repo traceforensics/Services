@@ -1,4 +1,4 @@
-# ServicesTraceForensics — Trace Forensics
+# ServicesTraceForensics - Trace Forensics
 
 Script de triage forense y diagnóstico de Windows, **fileless** (se ejecuta directo desde GitHub en memoria, sin descargar ni crear archivos en disco). **Solo lectura**: no modifica servicios, registros ni archivos.
 
