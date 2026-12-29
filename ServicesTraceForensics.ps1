@@ -1,399 +1,187 @@
-param(
-    [switch]$NoPause
+
+$ErrorActionPreference = 'SilentlyContinue'
+
+$art = @(
+'..............c.....................................................................................................',
+'......ccc....cr.....................................cccccccc........................................cc..............',
+'...cccrrrrcccr...................................cccrrrrrrr........................................crr..............',
+'.ccr...rrr..r...................................crr..rr.............................................r...............',
+'.rr....rrr......................................rr...rr.............................................................',
+'cr.....rr.....c..c....ccc......c......c........cr...crr........c.....c..c....c.....c...c......c...........cc.....cc.',
+'rrr....rr...ccrrcr..ccrrrr...ccrr...ccrr.......rr...rr.......ccrr..ccrrcrr.ccrr..ccr.ccrr...ccrr..ccc....crr....crrr',
+'rrr....rr..crrrrrr.cr..rr...cr.rr..cr.rr.......rrr..rr.....ccr.rrrcrrrrrr.rr.rr.crrrrrrr...cr.rrrcrrr..ccrrrr..cr.r.',
+'rr....crr....rr...rrr..rr..cr..r...rr.rr.......rrr.crrrcc..rr..rrr..rr...rr..rr..rrrr.rr...rr...r.rr...rr..r..cr....',
+'......rr....crr...rr...rr..rr.....cr.rr............rrrrr..cr...rrr.crr...rr.cr...rrr..rr...rrr....rr..crr.....rrr...',
+'......rr....rr....rr..crr..rr.....rrrr.............rr.....rr...rr..rr....rrrr....rr..cr....rrrr...rr..rr.......rrr..',
+'......rr....rr...crr..rr..crr.....rrr..............rr....crr...rr..rr...crrr.....rr..rr.....rrr..crr..rr........rrr.',
+'.....cr.....rr...rrr.crr.crrr...ccrr...cc..........rr....rrr..crr..rr...rrr...c..rr..rr.ccc..rr..rr..crr...ccc...rr.',
+'....crr..c.crr...rrrrrrrrrrrr.ccr.rrr.cr..........crr....rrr..rr..crr...rrr.ccr.cr...rrrrrr..rr..rrrcrrrr.crrr..cr..',
+'..ccrrrrcr.rr....rrrr.rrr.rrrrrr..rrrrr...........rr......rrrcr...rr.....rrrrr..rr...rrr.rrrcr...rrr..rrrrr.rrrcr...',
+'...........r......r...r....rrr.....rr............cr.......rrr.....r.......rr....r....r....rr.....rr....rr....rrr....',
+'..............................................cccr..................................................................',
+'.............................................crrr...................................................................'
 )
 
-function Stop-Script {
-    param([string]$Msg)
-    Write-Host "`n  [X] $Msg`n" -ForegroundColor Red
-    if (-not $NoPause) { Read-Host "  Pulsa Enter para salir" | Out-Null }
-    exit 1
-}
-
-$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Stop-Script "Ejecuta este script como Administrador."
-}
-# En PowerShell de 32 bits, System32 se redirige a SysWOW64 y falsea las firmas
-if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
-    Stop-Script "Usa PowerShell de 64 bits."
-}
-
-$oldEncoding = [Console]::OutputEncoding
-$oldTitle = $Host.UI.RawUI.WindowTitle
-try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}
-try {
-    $buf = $Host.UI.RawUI.BufferSize
-    if ($buf.Width -lt 120) { $buf.Width = 120; $buf.Height = 3000; $Host.UI.RawUI.BufferSize = $buf }
-    $win = $Host.UI.RawUI.WindowSize
-    $win.Width = [Math]::Min(120, $Host.UI.RawUI.MaxPhysicalWindowSize.Width)
-    $Host.UI.RawUI.WindowSize = $win
-} catch {}
-$Host.UI.RawUI.WindowTitle = "Trace Forensics"
-
-# ───────────────────────────── Motor de interfaz ─────────────────────────────
-$script:W = 108
-$script:Total = 11
-$script:Index = 0
-$script:Section = ''
-$script:Ok = 0
-$script:Findings = [Collections.Generic.List[object]]::new()
-$script:Timer = [Diagnostics.Stopwatch]::StartNew()
-
-function Add-Finding {
-    param([ValidateSet('ALERTA','AVISO')][string]$Level, [string]$Message)
-    $script:Findings.Add([pscustomobject]@{ Level = $Level; Section = $script:Section; Message = $Message })
-}
-
-function Write-Section {
-    param([string]$Name)
-    $script:Index++
-    $script:Section = $Name
-    $head = "─[ {0:D2}/{1} ]─ {2} " -f $script:Index, $script:Total, $Name.ToUpper()
-    Write-Host ""
-    Write-Host ("  ┌" + $head + ("─" * [Math]::Max(0, $script:W - $head.Length))) -ForegroundColor Cyan
-}
-
-function Write-Row {
-    param(
-        [string]$Label,
-        [string]$Value,
-        [ValidateSet('OK','AVISO','ALERTA','INFO')][string]$State = 'INFO',
-        [string]$Finding
-    )
-    $color = @{ OK = 'Green'; AVISO = 'Yellow'; ALERTA = 'Red'; INFO = 'Gray' }[$State]
-    $tag = @{ OK = '  OK  '; AVISO = 'AVISO '; ALERTA = 'ALERTA'; INFO = ' INFO ' }[$State]
-    Write-Host "  │ " -NoNewline -ForegroundColor DarkCyan
-    Write-Host "[$tag] " -NoNewline -ForegroundColor $color
-    Write-Host ("{0,-34} " -f $Label) -NoNewline -ForegroundColor White
-    Write-Host $Value -ForegroundColor $color
-    if ($State -eq 'OK') { $script:Ok++ }
-    if ($State -in 'AVISO','ALERTA') {
-        if (-not $Finding) { $Finding = "${Label}: $Value" }
-        Add-Finding -Level $State -Message $Finding
+function Show-Banner {
+    $e = [char]27; $up = [string][char]0x2580; $down = [string][char]0x2584
+    $rgb = @{ r = '35;75;180'; c = '140;205;255' }
+    $vt = $Host.UI.SupportsVirtualTerminal -and $Host.UI.RawUI.WindowSize.Width -gt $art[0].Length + 2
+    if (-not $vt) { Write-Host "`n  TRACE FORENSICS" -ForegroundColor Blue; return }
+    Write-Host ''
+    for ($y = 0; $y -lt $art.Count; $y += 2) {
+        $line = '  '
+        for ($x = 0; $x -lt $art[0].Length; $x++) {
+            $t = [string]$art[$y][$x]; $b = [string]$art[$y + 1][$x]
+            if ($t -eq '.' -and $b -eq '.') { $line += ' ' }
+            elseif ($t -eq '.') { $line += "$e[38;2;$($rgb[$b])m$down$e[0m" }
+            elseif ($b -eq '.') { $line += "$e[38;2;$($rgb[$t])m$up$e[0m" }
+            elseif ($t -eq $b) { $line += "$e[38;2;$($rgb[$t])m$([char]0x2588)$e[0m" }
+            else { $line += "$e[38;2;$($rgb[$t]);48;2;$($rgb[$b])m$up$e[0m" }
+        }
+        Write-Host $line
     }
 }
 
-function Write-Sub {
-    param([string]$Text, [string]$Color = 'Gray')
-    Write-Host "  │ " -NoNewline -ForegroundColor DarkCyan
-    Write-Host "         $Text" -ForegroundColor $Color
+function Test-Microsoft($path) {
+    $s = Get-AuthenticodeSignature -LiteralPath $path
+    return ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'O=Microsoft')
 }
 
-function Format-Time {
-    param([datetime]$Time)
-    $d = (Get-Date) - $Time
-    $ago = if ($d.TotalHours -lt 1) { "{0}m" -f [int][Math]::Floor($d.TotalMinutes) }
-           elseif ($d.TotalDays -lt 1) { "{0}h" -f [int][Math]::Floor($d.TotalHours) }
-           else { "{0}d" -f [int][Math]::Floor($d.TotalDays) }
-    return "{0:yyyy-MM-dd HH:mm:ss} (hace {1})" -f $Time, $ago
+$script:ok = 0; $script:warn = @(); $script:bad = @()
+$line = [string][char]0x2500
+
+function Show-Section($num, $title) {
+    Write-Host ''
+    Write-Host "  $([char]0x250C)$line " -NoNewline -ForegroundColor DarkBlue
+    Write-Host "$num  $title " -NoNewline -ForegroundColor Cyan
+    Write-Host ($line * (66 - $title.Length)) -ForegroundColor DarkBlue
 }
 
-# ───────────────────────────────── Banner ────────────────────────────────────
-$banner = @'
-██████ █████▄  ▄████▄ ▄█████ ██████   ██████ ▄████▄ █████▄  ██████ ███  ██ ▄█████ ██ ▄█████ ▄█████
-  ██   ██▄▄██▄ ██▄▄██ ██     ██▄▄     ██▄▄   ██  ██ ██▄▄██▄ ██▄▄   ██ ▀▄██ ▀▀▀▄▄▄ ██ ██     ▀▀▀▄▄▄
-  ██   ██   ██ ██  ██ ▀█████ ██▄▄▄▄   ██     ▀████▀ ██   ██ ██▄▄▄▄ ██   ██ █████▀ ██ ▀█████ █████▀
-'@
+function Add-Row($name, $value, $level, $detail = '') {
+    $color = switch ($level) { 'ok' { 'Green' } 'warn' { 'Yellow' } default { 'Red' } }
+    if ($level -eq 'ok') { $script:ok++ } elseif ($level -eq 'warn') { $script:warn += $name } else { $script:bad += $name }
+    Write-Host "  $([char]0x2502) " -NoNewline -ForegroundColor DarkBlue
+    Write-Host "$([char]0x25A0) " -NoNewline -ForegroundColor $color
+    Write-Host ('{0,-18} = ' -f $name) -NoNewline -ForegroundColor White
+    Write-Host ('{0,-12}' -f $value) -NoNewline -ForegroundColor $color
+    Write-Host $detail -ForegroundColor DarkGray
+}
+
+function Get-Events($log, $id) {
+    try { , @(Get-WinEvent -FilterHashtable @{ LogName = $log; Id = $id; StartTime = (Get-Date).AddDays(-7) } -ErrorAction Stop) }
+    catch { if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { , @() } else { $null } }
+}
+
+function Add-EventRow($name, $log, $id, $level) {
+    $ev = Get-Events $log $id
+    if ($null -eq $ev) { Add-Row $name 'Unverified' 'warn' "$log $id" }
+    elseif ($ev.Count) { Add-Row $name "$($ev.Count) found" $level ("$log $id | last {0:dd/MM HH:mm}" -f $ev[0].TimeCreated) }
+    else { Add-Row $name 'None' 'ok' "$log $id" }
+}
+
+function Get-Reg($key, $name) { (Get-ItemProperty -LiteralPath $key -Name $name).$name }
+
 Clear-Host
-Write-Host ""
-foreach ($line in ($banner -split "`r?`n")) { Write-Host "     $line" -ForegroundColor Cyan }
-Write-Host ""
-Write-Host "     System Forensics & Diagnostics" -ForegroundColor Gray
-Write-Host "     " -NoNewline
-Write-Host "■ ALERTA  " -NoNewline -ForegroundColor Red
-Write-Host "■ REVISAR  " -NoNewline -ForegroundColor Yellow
-Write-Host "■ CORRECTO" -ForegroundColor Green
+Show-Banner
+if ($Host.UI.SupportsVirtualTerminal) { Write-Host "  $([char]27)[38;2;140;205;255mMade By @Roxii$([char]27)[0m" }
+else { Write-Host '  Made By @Roxii' -ForegroundColor Cyan }
 
-# ───────────────────────────── 1. Contexto ───────────────────────────────────
-Write-Section "Equipo"
-$os = $null
-try {
-    $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
-    $ubr = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -ErrorAction SilentlyContinue).UBR
-    Write-Row "Hostname" $env:COMPUTERNAME
-    Write-Row "Usuario" ([Security.Principal.WindowsIdentity]::GetCurrent().Name)
-    Write-Row "Sistema" $os.Caption.Trim()
-    Write-Row "Build" "$($os.BuildNumber).$ubr"
-    Write-Row "Fecha del análisis" (Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz")
-} catch {
-    Write-Row "Contexto" "No disponible" AVISO
-}
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) { Write-Host "`n  Run as Administrator" -ForegroundColor Yellow; return }
 
-# ───────────────────────────── 2. Arranque ───────────────────────────────────
-Write-Section "Arranque"
-if ($os) {
-    $up = (Get-Date) - $os.LastBootUpTime
-    Write-Row "Último arranque" (Format-Time $os.LastBootUpTime)
-    Write-Row "Tiempo encendido" ("{0}d {1:D2}h {2:D2}m" -f $up.Days, $up.Hours, $up.Minutes)
-} else {
-    Write-Row "Último arranque" "No disponible" AVISO
-}
+$os = Get-CimInstance Win32_OperatingSystem
+$boot = $os.LastBootUpTime
+$up = (Get-Date) - $boot
+Write-Host ("`n  {0} | {1}\{2} | Boot {3:dd/MM HH:mm} | Uptime {4}d {5}h {6}m" -f $os.Caption, $env:COMPUTERNAME, $env:USERNAME, $boot, $up.Days, $up.Hours, $up.Minutes) -ForegroundColor DarkGray
 
-# ───────────────────────────── 3. Unidades ───────────────────────────────────
-Write-Section "Unidades"
-foreach ($d in (Get-CimInstance Win32_LogicalDisk | Where-Object DriveType -ne 5)) {
-    Write-Row $d.DeviceID ("{0,-8} {1,8:N1} GB libres de {2,8:N1} GB" -f $d.FileSystem, ($d.FreeSpace / 1GB), ($d.Size / 1GB))
-}
-
-# ──────────────────────── 4. Servicios + DLL ─────────────────────────────────
-Write-Section "Servicios e integridad de DLL"
-
-$sys32 = Join-Path $env:SystemRoot "System32"
-# Archivo legítimo de cada servicio en Windows 10/11
-$services = [ordered]@{
-    SysMain    = "sysmain.dll"
-    PcaSvc     = "pcasvc.dll"
-    DPS        = "dps.dll"
-    EventLog   = "wevtsvc.dll"
-    Schedule   = "schedsvc.dll"
-    Bam        = "drivers\bam.sys"
-    Dusmsvc    = "dusmsvc.dll"
-    Appinfo    = "appinfo.dll"
-    CDPSvc     = "cdpsvc.dll"
-    DcomLaunch = "rpcss.dll"
-    PlugPlay   = "umpnpmgr.dll"
-    WSearch    = "SearchIndexer.exe"
-}
-
-function Resolve-ServicePath {
-    param([string]$Raw)
-    if (-not $Raw) { return $null }
-    $p = [Environment]::ExpandEnvironmentVariables($Raw.Trim())
-    if ($p -match '^"([^"]+)"') { $p = $Matches[1] }
-    elseif ($p -match '^(.+?\.(exe|dll|sys))(\s|$)') { $p = $Matches[1] }
-    $p = $p -replace '^\\\?\?\\', '' -replace '^\\SystemRoot\\', "$env:SystemRoot\"
-    if ($p -match '^system32\\') { $p = Join-Path $env:SystemRoot $p }
-    return $p
-}
-
-function Test-MicrosoftFile {
-    param([string]$Path)
-    if (-not (Test-Path -LiteralPath $Path)) { return 'NO EXISTE' }
-    try {
-        $sig = Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction Stop
-        if ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match 'O=Microsoft Corporation') { return 'OK' }
-        return "$($sig.Status)"
-    } catch { return 'ERROR' }
-}
-
-foreach ($name in $services.Keys) {
-    $expected = Join-Path $sys32 $services[$name]
-    $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
-    $reg = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
-    if (-not $reg) {
-        Write-Row $name "No existe en el registro" ALERTA
-        continue
-    }
-
-    # Estado (Bam es un driver y Get-Service no lo muestra)
-    $class = if ($name -eq 'Bam') { 'Win32_SystemDriver' } else { 'Win32_Service' }
-    $obj = Get-CimInstance $class -Filter "Name='$name'" -ErrorAction SilentlyContinue
-    $status = if ($obj) { $obj.State } else { 'Desconocido' }
-    $since = ''
-    if ($obj -and $obj.ProcessId -gt 0) {
-        try { $since = " | proceso desde {0:HH:mm:ss} | PID {1}" -f (Get-Process -Id $obj.ProcessId -ErrorAction Stop).StartTime, $obj.ProcessId } catch {}
-    }
-    $startType = switch ($reg.Start) { 0 {'Boot'} 1 {'System'} 2 {'Automático'} 3 {'Manual'} 4 {'DESHABILITADO'} default {'?'} }
-    $state = if ($reg.Start -eq 4 -or $status -ne 'Running') { 'ALERTA' } else { 'OK' }
-    Write-Row $name "$status | $startType$since" $state
-
-    # Archivo que carga realmente el servicio
-    $image = Resolve-ServicePath $reg.ImagePath
-    if ($services[$name] -like '*.dll') {
-        $raw = (Get-ItemProperty -Path "$key\Parameters" -ErrorAction SilentlyContinue).ServiceDll
-        if (-not $raw) { $raw = $reg.ServiceDll }
-        $actual = Resolve-ServicePath $raw
-        $kind = 'ServiceDll'
-        if ($image -ne (Join-Path $sys32 'svchost.exe')) {
-            Write-Sub "ImagePath   : $($reg.ImagePath)" Red
-            Add-Finding ALERTA "$name no usa System32\svchost.exe: $($reg.ImagePath)"
-        }
-    } else {
-        $actual = $image
-        $kind = 'ImagePath '
-    }
-
-    if (-not $actual) {
-        Write-Sub "$kind  : (vacío) esperado $expected" Red
-        Add-Finding ALERTA "$name sin $($kind.Trim())"
-    } elseif ($actual -ne $expected) {
-        # -ne no distingue mayúsculas: compara la ruta completa
-        Write-Sub "$kind  : $actual  -> MODIFICADA" Red
-        Write-Sub "Esperado    : $expected" Yellow
-        Add-Finding ALERTA "$name carga $actual (esperado $expected)"
-    } else {
-        $sigResult = Test-MicrosoftFile $actual
-        if ($sigResult -eq 'OK') {
-            Write-Sub "$kind  : $actual  -> normal, firma Microsoft" Green
-            $script:Ok++
-        } else {
-            Write-Sub "$kind  : $actual  -> FIRMA: $sigResult" Red
-            Add-Finding ALERTA "$name ruta correcta pero firma no válida ($sigResult)"
-        }
-    }
-}
-
-# ───────────────────────────── 5. Registro ───────────────────────────────────
-Write-Section "Registro"
-$policies = @(
-    @{ Label = 'CMD';                Path = 'HKCU:\Software\Policies\Microsoft\Windows\System'; Key = 'DisableCMD'; Bad = { $args[0] -in 1,2 } },
-    @{ Label = 'PowerShell Logging'; Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging'; Key = 'EnableScriptBlockLogging'; Bad = { $args[0] -eq 0 } },
-    @{ Label = 'Activities Cache';   Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'; Key = 'EnableActivityFeed'; Bad = { $args[0] -eq 0 } },
-    @{ Label = 'Prefetch';           Path = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters'; Key = 'EnablePrefetcher'; Bad = { $args[0] -eq 0 } },
-    @{ Label = 'DisablePCA (equipo)';  Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppCompat'; Key = 'DisablePCA'; Bad = { $args[0] -eq 1 } },
-    @{ Label = 'DisablePCA (usuario)'; Path = 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\AppCompat'; Key = 'DisablePCA'; Bad = { $args[0] -eq 1 } }
+Show-Section '01' 'SERVICES'
+$list = @(
+    @('PcaSvc','pcasvc.dll',$true), @('DPS','dps.dll',$true), @('DiagTrack','diagtrack.dll',$true),
+    @('SysMain','sysmain.dll',$true), @('EventLog','wevtsvc.dll',$true), @('Schedule','schedsvc.dll',$true),
+    @('Dnscache','dnsrslvr.dll',$true), @('PlugPlay','umpnpmgr.dll',$true), @('BFE','bfe.dll',$true),
+    @('Appinfo','appinfo.dll',$false), @('CDPSvc','cdpsvc.dll',$false)
 )
-foreach ($p in $policies) {
-    $value = (Get-ItemProperty -Path $p.Path -ErrorAction SilentlyContinue).($p.Key)
-    if ($null -eq $value) { Write-Row $p.Label "Sin política (por defecto)" OK }
-    elseif (& $p.Bad $value) { Write-Row $p.Label "Manipulado ($($p.Key) = $value)" ALERTA }
-    else { Write-Row $p.Label "$($p.Key) = $value" OK }
-}
+foreach ($item in $list) {
+    $name, $dll, $required = $item
+    $svc = Get-CimInstance Win32_Service -Filter "Name='$name'"
+    if (-not $svc) { Add-Row $name 'Missing' 'bad' $dll; continue }
 
-# ───────────────────────────── 6. Eventos ────────────────────────────────────
-Write-Section "Registros de eventos"
-function Test-Event {
-    param([string]$Label, [string]$Log, [int[]]$Id, [string]$IfFound = 'AVISO')
-    try {
-        $ev = Get-WinEvent -FilterHashtable @{ LogName = $Log; Id = $Id } -MaxEvents 1 -ErrorAction Stop
-        Write-Row $Label "ID $($ev.Id) | $(Format-Time $ev.TimeCreated)" $IfFound
-    } catch {
-        if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { Write-Row $Label "Sin registros" OK }
-        else { Write-Row $Label "No se pudo consultar" AVISO }
+    $expected = Join-Path $env:SystemRoot "System32\$dll"
+    $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
+    $reg = Get-Reg "$key\Parameters" 'ServiceDll'
+    if (-not $reg) { $reg = Get-Reg $key 'ServiceDll' }
+    $reg = [Environment]::ExpandEnvironmentVariables([string]$reg)
+
+    $state = $svc.State; $level = 'ok'; $note = 'Correct'; $since = ''
+    if ($svc.StartMode -eq 'Disabled') { $state = 'Disabled'; $level = 'bad' }
+    elseif ($state -ne 'Running') { $level = if ($required) { 'bad' } else { 'warn' } }
+
+    if (-not (Test-Path -LiteralPath $expected)) { $note = 'Missing'; $level = 'bad' }
+    elseif ($reg -ne $expected) { $note = 'Changed'; $level = 'bad' }
+    elseif ($svc.PathName -notmatch '\\system32\\svchost\.exe') { $note = 'Host changed'; $level = 'bad' }
+    elseif (-not (Test-Microsoft $expected)) { $note = 'Unsigned'; $level = 'bad' }
+    elseif ($svc.State -eq 'Running') {
+        $proc = Get-Process -Id $svc.ProcessId
+        $mods = @($proc.Modules); $threads = @($proc.Threads)
+        if ($threads.Count -and -not ($threads | Where-Object { "$($_.WaitReason)" -ne 'Suspended' })) { $state = 'Suspended'; $level = 'bad' }
+        if ($mods.Count -le 1) { $note = 'Unverified'; if ($level -eq 'ok') { $level = 'warn' } }
+        elseif ($mods.FileName -notcontains $expected) { $note = 'Not loaded'; $level = 'bad' }
+        if ($proc.StartTime) {
+            $since = ' | since {0:HH:mm}' -f $proc.StartTime
+            if ($required -and ($proc.StartTime - $boot).TotalMinutes -gt 10) { $since += ' (late start)'; if ($level -eq 'ok') { $level = 'warn' } }
+        }
     }
+    Add-Row $name $state $level "$dll = $note$since"
 }
-Test-Event "USN Journal borrado"         "Application" 3079 ALERTA
-Test-Event "Log de System borrado"       "System" 104 ALERTA
-Test-Event "Log de Security borrado"     "Security" 1102 ALERTA
-Test-Event "Hora del sistema cambiada"   "Security" 4616
-Test-Event "Último apagado/reinicio"     "System" 1074 INFO
-Test-Event "Servicio EventLog iniciado"  "System" 6005 INFO
-Test-Event "Dispositivo configurado"     "Microsoft-Windows-Kernel-PnP/Configuration" 400 INFO
-Test-Event "Expulsión de disp. bloqueada" "System" 225 INFO
+$bam = Get-CimInstance Win32_SystemDriver -Filter "Name='bam'"
+$sys = Join-Path $env:SystemRoot 'System32\drivers\bam.sys'
+$bState = if ($bam) { $bam.State } else { 'Missing' }
+$signed = (Test-Path $sys) -and (Test-Microsoft $sys)
+$bLevel = if ($bState -eq 'Running' -and $signed) { 'ok' } else { 'bad' }
+Add-Row 'BAM' $bState $bLevel ("bam.sys = " + $(if ($signed) { 'Correct' } else { 'Check' }))
 
-# ───────────────────────────── 7. Prefetch ───────────────────────────────────
-Write-Section "Integridad de Prefetch"
-$pf = @(Get-ChildItem "$env:SystemRoot\Prefetch" -Filter *.pf -Force -ErrorAction SilentlyContinue)
-if ($pf.Count -eq 0) {
-    Write-Row "Archivos .pf" "Ninguno" ALERTA
-} else {
-    Write-Row "Archivos .pf" "$($pf.Count)"
-    foreach ($check in @(
-        @{ Label = 'Ocultos';      Attr = [IO.FileAttributes]::Hidden },
-        @{ Label = 'Solo lectura'; Attr = [IO.FileAttributes]::ReadOnly }
-    )) {
-        $hit = @($pf | Where-Object { $_.Attributes -band $check.Attr })
-        if ($hit) {
-            Write-Row $check.Label "$($hit.Count)" ALERTA
-            $hit | ForEach-Object { Write-Sub $_.Name Yellow }
-        } else { Write-Row $check.Label "Ninguno" OK }
-    }
-    $dupes = @($pf | Get-FileHash -Algorithm SHA256 -ErrorAction SilentlyContinue | Group-Object Hash | Where-Object Count -gt 1)
-    if ($dupes) {
-        Write-Row "Duplicados (mismo hash)" "$($dupes.Count) grupo(s)" ALERTA
-        foreach ($g in $dupes) { Write-Sub (($g.Group.Path | Split-Path -Leaf) -join ', ') Yellow }
-    } else { Write-Row "Duplicados (mismo hash)" "Ninguno" OK }
-}
+Show-Section '02' 'FORENSIC ARTIFACTS'
+$v = Get-Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters' 'EnablePrefetcher'
+if ($v -eq 0) { Add-Row 'Prefetch' 'Off' 'bad' } else { Add-Row 'Prefetch' 'On' 'ok' }
+$pf = @(Get-ChildItem "$env:SystemRoot\Prefetch" -Filter *.pf -Force)
+$lvl = if ($pf.Count -lt 20) { 'warn' } else { 'ok' }
+Add-Row 'Prefetch files' $pf.Count $lvl
+$null = fsutil usn queryjournal $env:SystemDrive
+if ($LASTEXITCODE -eq 0) { Add-Row 'USN Journal' 'Active' 'ok' } else { Add-Row 'USN Journal' 'Not found' 'bad' }
+if (Test-Path "$env:SystemRoot\AppCompat\Programs\Amcache.hve") { Add-Row 'Amcache' 'Present' 'ok' } else { Add-Row 'Amcache' 'Missing' 'bad' }
+$adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+if ((Get-Reg $adv 'Start_TrackProgs') -eq 0) { Add-Row 'UserAssist' 'Off' 'warn' } else { Add-Row 'UserAssist' 'On' 'ok' }
+if ((Get-Reg $adv 'Start_TrackDocs') -eq 0) { Add-Row 'RecentDocs' 'Off' 'warn' } else { Add-Row 'RecentDocs' 'On' 'ok' }
+$hist = Get-Item "$env:APPDATA\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt" -Force
+if ($hist) { Add-Row 'PS History' 'Present' 'ok' ('modified {0:dd/MM HH:mm}' -f $hist.LastWriteTime) } else { Add-Row 'PS History' 'Missing' 'warn' }
+if ((Get-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging' 'EnableScriptBlockLogging') -eq 0) { Add-Row 'ScriptBlock Log' 'Off' 'bad' } else { Add-Row 'ScriptBlock Log' 'Allowed' 'ok' }
 
-# ──────────────────────── 8. Papelera e historial ────────────────────────────
-Write-Section "Papelera e historial de PowerShell"
-$bin = "$env:SystemDrive\`$Recycle.Bin"
-if (Test-Path -LiteralPath $bin) {
-    $all = @(Get-ChildItem -LiteralPath $bin -Recurse -Force -ErrorAction SilentlyContinue)
-    $items = @($all | Where-Object { $_.Name -like '$R*' -and (Split-Path (Split-Path $_.FullName) -Leaf) -like 'S-1-*' })
-    $last = @(Get-Item -LiteralPath $bin -Force) + $all | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    Write-Row "Elementos en la papelera" "$($items.Count)"
-    Write-Row "Última modificación" (Format-Time $last.LastWriteTime)
-} else {
-    Write-Row "Papelera" "No encontrada en $env:SystemDrive" AVISO
-}
+Show-Section '03' 'EVENT LOGS (7 days)'
+Add-EventRow 'Security cleared' 'Security' 1102 'bad'
+Add-EventRow 'Log cleared' 'System' 104 'bad'
+Add-EventRow 'USN deleted' 'Application' 3079 'bad'
+Add-EventRow 'Time changed' 'Security' 4616 'warn'
+Add-EventRow 'New services' 'System' 7045 'warn'
 
-$hist = "$env:APPDATA\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt"
-if (Test-Path -LiteralPath $hist) {
-    $h = Get-Item -LiteralPath $hist -Force
-    Write-Row "ConsoleHost_history" (Format-Time $h.LastWriteTime)
-    Write-Row "Tamaño" ("{0:N2} KB" -f ($h.Length / 1KB))
-    $bad = $h.Attributes -band ([IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::ReadOnly -bor [IO.FileAttributes]::System)
-    if ($bad) { Write-Row "Atributos" "$($h.Attributes)" ALERTA } else { Write-Row "Atributos" "Normales" OK }
-} else {
-    Write-Row "ConsoleHost_history" "No existe" AVISO
-}
+Show-Section '04' 'SYSTEM INTEGRITY'
+$mp = Get-MpComputerStatus
+if (-not $mp) { Add-Row 'Defender' 'Unverified' 'warn' }
+elseif ($mp.RealTimeProtectionEnabled) { Add-Row 'Defender' 'On' 'ok' } else { Add-Row 'Defender' 'Off' 'warn' }
+$pref = Get-MpPreference
+$ex = @(@($pref.ExclusionPath) + @($pref.ExclusionProcess) + @($pref.ExclusionExtension) | Where-Object { $_ })
+if (-not $pref) { Add-Row 'Exclusions' 'Unverified' 'warn' }
+elseif ($ex.Count) { Add-Row 'Exclusions' "$($ex.Count) found" 'warn' ($ex -join '; ') } else { Add-Row 'Exclusions' 'None' 'ok' }
+try { if (Confirm-SecureBootUEFI -ErrorAction Stop) { Add-Row 'Secure Boot' 'On' 'ok' } else { Add-Row 'Secure Boot' 'Off' 'warn' } }
+catch { Add-Row 'Secure Boot' 'Unverified' 'warn' }
+$opts = [string](Get-Reg 'HKLM:\SYSTEM\CurrentControlSet\Control' 'SystemStartOptions')
+if ($opts -match 'TESTSIGNING') { Add-Row 'Test Signing' 'On' 'bad' } else { Add-Row 'Test Signing' 'Off' 'ok' }
+if ($opts -match '(^|\s)DEBUG(\s|=|$)') { Add-Row 'Kernel Debug' 'On' 'bad' } else { Add-Row 'Kernel Debug' 'Off' 'ok' }
 
-# ───────────────────────────── 9. Defender ───────────────────────────────────
-Write-Section "Windows Defender"
-try {
-    $mp = Get-MpComputerStatus -ErrorAction Stop
-    foreach ($row in @(
-        @('Antivirus', $mp.AntivirusEnabled),
-        @('Protección en tiempo real', $mp.RealTimeProtectionEnabled),
-        @('Antispyware', $mp.AntispywareEnabled),
-        @('Tamper Protection', $mp.IsTamperProtected)
-    )) {
-        if ($row[1]) { Write-Row $row[0] "Activado" OK } else { Write-Row $row[0] "Desactivado" ALERTA }
-    }
-    $age = $mp.AntivirusSignatureAge
-    Write-Row "Antigüedad de firmas" "$age día(s)" $(if ($age -gt 7) { 'AVISO' } else { 'OK' })
-    foreach ($scan in @(@('Último análisis rápido', $mp.QuickScanEndTime), @('Último análisis completo', $mp.FullScanEndTime))) {
-        Write-Row $scan[0] $(if ($scan[1]) { Format-Time $scan[1] } else { "Nunca / N/D" })
-    }
-    $excl = @((Get-MpPreference -ErrorAction SilentlyContinue).ExclusionPath | Where-Object { $_ })
-    if ($excl) {
-        Write-Row "Exclusiones de rutas" "$($excl.Count)" AVISO
-        $excl | ForEach-Object { Write-Sub $_ Yellow }
-    } else { Write-Row "Exclusiones de rutas" "Ninguna" OK }
-} catch {
-    Write-Row "Defender" "No disponible (¿otro antivirus?)" AVISO
-}
-
-# ───────────────────────────── 10. Tareas ────────────────────────────────────
-Write-Section "Tareas programadas recientes"
-$root = Join-Path $sys32 "Tasks"
-$tasks = @(Get-ChildItem $root -File -Recurse -Force -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 10)
-if (-not $tasks) { Write-Row "Tareas" "No se pudieron leer" AVISO }
-foreach ($t in $tasks) {
-    $recent = ((Get-Date) - $t.LastWriteTime).TotalDays -le 7
-    $rel = $t.FullName.Substring($root.Length + 1)
-    $st = if ($recent) { 'AVISO' } else { 'INFO' }
-    Write-Row ("{0:yyyy-MM-dd HH:mm}" -f $t.LastWriteTime) $rel $st "Tarea modificada hace <7 días: $rel"
-}
-
-# ─────────────────────────────── 11. USB ─────────────────────────────────────
-Write-Section "Historial de almacenamiento USB"
-$usb = @(Get-ChildItem "HKLM:\SYSTEM\CurrentControlSet\Enum\USBSTOR" -ErrorAction SilentlyContinue | ForEach-Object {
-    Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue | ForEach-Object {
-        $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
-        [pscustomobject]@{ Name = "$($p.FriendlyName)"; Serial = $_.PSChildName }
-    }
-})
-if (-not $usb) { Write-Row "USBSTOR" "Sin dispositivos registrados" OK }
-foreach ($u in $usb) {
-    $n = if ($u.Name.Length -gt 34) { $u.Name.Substring(0, 31) + "..." } else { $u.Name }
-    Write-Row $n $u.Serial
-}
-
-# ─────────────────────────────── Resumen ─────────────────────────────────────
-$alerts = @($script:Findings | Where-Object Level -eq 'ALERTA')
-$warns = @($script:Findings | Where-Object Level -eq 'AVISO')
-Write-Host ""
-Write-Host ("  ╔" + ("═" * $script:W) + "╗") -ForegroundColor Cyan
-Write-Host ("  ║" + "  RESUMEN".PadRight($script:W) + "║") -ForegroundColor Cyan
-Write-Host ("  ╚" + ("═" * $script:W) + "╝") -ForegroundColor Cyan
-Write-Host "    ALERTAS: $($alerts.Count)   " -NoNewline -ForegroundColor Red
-Write-Host "AVISOS: $($warns.Count)   " -NoNewline -ForegroundColor Yellow
-Write-Host "CORRECTOS: $script:Ok   " -NoNewline -ForegroundColor Green
-Write-Host ("TIEMPO: {0:N1}s" -f $script:Timer.Elapsed.TotalSeconds) -ForegroundColor Gray
-Write-Host ""
-foreach ($f in ($alerts + $warns)) {
-    $c = if ($f.Level -eq 'ALERTA') { 'Red' } else { 'Yellow' }
-    Write-Host ("    [{0,-6}] {1,-34} " -f $f.Level, $f.Section) -NoNewline -ForegroundColor $c
-    Write-Host $f.Message -ForegroundColor White
-}
-Write-Host ""
-if ($alerts) { Write-Host "    RESULTADO: REQUIERE ATENCIÓN" -ForegroundColor Red }
-elseif ($warns) { Write-Host "    RESULTADO: REVISIÓN RECOMENDADA" -ForegroundColor Yellow }
-else { Write-Host "    RESULTADO: SIN INCIDENCIAS EVIDENTES" -ForegroundColor Green }
-Write-Host ""
-
-if (-not $NoPause) { Read-Host "  Pulsa Enter para salir" | Out-Null }
-try { [Console]::OutputEncoding = $oldEncoding } catch {}
-$Host.UI.RawUI.WindowTitle = $oldTitle
+Show-Section '05' 'SUMMARY'
+Write-Host ("  {0} OK   " -f $script:ok) -NoNewline -ForegroundColor Green
+Write-Host ("{0} WARNINGS   " -f $script:warn.Count) -NoNewline -ForegroundColor Yellow
+Write-Host ("{0} ALERTS" -f $script:bad.Count) -ForegroundColor Red
+if ($script:bad) { Write-Host "  Alerts   : $($script:bad -join ', ')" -ForegroundColor Red }
+if ($script:warn) { Write-Host "  Review   : $($script:warn -join ', ')" -ForegroundColor Yellow }
+if (-not $script:bad -and -not $script:warn) { Write-Host '  Nothing flagged by these checks' -ForegroundColor Green }
+Write-Host ''
