@@ -83,7 +83,7 @@ function Get-Reg($key, $name) { (Get-ItemProperty -LiteralPath $key -Name $name)
 
 Clear-Host
 Show-Banner
-if ($Host.UI.SupportsVirtualTerminal) { Write-Host "  $([char]27)[38;2;140;205;255mMade By @Roxii$([char]27)[0m" }
+if ($Host.UI.SupportsVirtualTerminal) { Write-Host "  $([char]27)[38;2;140;205;255mMade By @Roxii & @308$([char]27)[0m" }
 else { Write-Host '  Made By @Roxii & @308' -ForegroundColor Cyan }
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
